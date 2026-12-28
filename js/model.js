@@ -24,11 +24,11 @@ const Bank = {
     Bank.list = [...Bank.q.values()].filter(q => Bank.SB[Bank.sub(q)].on); Bank.words = (Bank.words0 || []).concat(S.keys('cw:').map(k => S.get(k)))
   },
   sub: q => q.u.split('-')[0], units_(s) { return Bank.unitsAll.filter(u => u.sub === s) },
-  /* 조건에 맞는 문제 고르기. f: {sub, area, u, units, tr, d, t, k, ex} */
+  /* 조건에 맞는 문제 고르기. f: {sub, area, u, units, tr, d, t, k, ex, bs(만든 근거)} */
   pool(f = {}) {
     let r = Bank.list;
     if (f.ex) r = r.filter(q => Scope.has(f.ex, q)); if (f.sub) r = r.filter(q => Bank.sub(q) === f.sub); if (f.area) r = r.filter(q => Bank.SB[Bank.sub(q)].area === f.area); if (f.u) r = r.filter(q => q.u === f.u); if (f.units) r = r.filter(q => f.units.includes(q.u));
-    if (f.std) r = r.filter(q => q.std === f.std); if (f.tr) r = r.filter(q => q.tr.includes(f.tr)); if (f.d) r = r.filter(q => q.d === f.d); if (f.t) r = r.filter(q => q.t === f.t); if (f.auto) r = r.filter(q => q.k !== 'es'); return r
+    if (f.std) r = r.filter(q => q.std === f.std); if (f.bs) r = r.filter(q => q.bs && f.bs.includes(q.bs)); if (f.tr) r = r.filter(q => q.tr.includes(f.tr)); if (f.d) r = r.filter(q => q.d === f.d); if (f.t) r = r.filter(q => q.t === f.t); if (f.auto) r = r.filter(q => q.k !== 'es'); return r
   },
   /* 안 푼 것 > 틀린 것 > 오래된 것 순으로 고른다 */
   pick(pool, n) { const w = q => { const r = Rec.of(q.id); return !r.n ? 0 : r.s >= 0 ? 1 : Rec.level(q.id) < 3 ? 2 : 3 }; return shuffle(pool).map(q => [w(q), q]).sort((a, b) => a[0] - b[0]).slice(0, n).map(x => x[1]).sort((a, b) => Bank.U[a.u].i - Bank.U[b.u].i || a.d - b.d) },
