@@ -1,14 +1,56 @@
 'use strict';
 /* 문제은행, 복습 간격, 통계 */
 const AREA = { kor: '국어', eng: '영어', math: '수학', sci: '과학', soc: '사회·역사' };
-const TERM = { '1': '1학기 과목', '1·2': '1학기 또는 2학기에 고르는 과목', '2': '2학기 과목', '-': '수능 대비 과목(1학년에 배운 내용)' };
-const TRACK = { N: '교육과정 공통', S: '우리 학교 내신', C: '모의고사·수능' };
+const TRACK = { S: '우리 학교 내신' };
 const DIFF = ['', '기초', '기본', '응용', '고난도'];
 const VERI = { calc: '프로그램 검산', read: '내용 검토(1차)', teacher: '교사 확인', wait: '검증 전' };
 const CAUSE = ['개념을 몰랐음', '문제를 잘못 읽음', '계산 실수', '공식·암기 부족', '시간 부족', '찍어서 틀림'];
 
+/* 학습과정. 문제마다 적힌 co(쓸 수 있는 과정)에 지금 과정이 있어야만 나온다. 모든 화면은 여기서 거른 Bank.list 만 쓴다 */
+const COURSE = {
+  g1: { n: '고1 기초 및 취약단원 복습', s: '고1 복습', g: 1, d: '1학년 때 배운 과목' },
+  g2: { n: '고2 내신 대비', s: '고2 내신', g: 2, d: '2027년 중간·기말고사' },
+  g3: { n: '고3 내신 대비', s: '고3 내신', g: 3, d: '2028년 중간·기말고사' },
+  csat: { n: '2029학년도 수능 대비', s: '수능', g: 0, d: '2028년 11월 16일 시험' }
+};
+const KIND = { mc: '객관식', sa: '단답형', es: '서술형' }, BY = { ref: '기출유형 기반', self: 'AI 자체 제작' }, HALF = { m: '중간고사', f: '기말고사' };
+const Course = {
+  get id() { const c = cfg().co; return own(COURSE, c) ? c : 'g2' },
+  /* 세부 범위. 빈 목록은 '전체'라는 뜻이다. 과정마다 따로 기억한다 */
+  f(c = Course.id) { return Object.assign({ sem: [], half: [], ex: [], subs: [], units: [], d: [], k: [], by: [] }, (cfg().fl || {})[c]) },
+  set(o, c = Course.id) { setCfg({ fl: Object.assign({}, cfg().fl, { [c]: Object.assign(Course.f(c), o) }) }); Bank.custom() },
+  go(c, f) { setCfg(Object.assign({ co: own(COURSE, c) ? c : 'g2' }, f ? { fl: Object.assign({}, cfg().fl, { [c]: f }) } : {})); Bank.custom() },
+  /* 학기를 고르지 않았으면 날짜로 정한다. 고2는 2027년 7월까지, 고3은 2028년 7월까지 1학기 */
+  sems(c = Course.id) { if (c === 'csat') return [1, 2]; const s = Course.f(c).sem; return s.length ? s : c === 'g1' ? [1, 2] : [D.today() < (c === 'g2' ? '2027-08-01' : '2028-08-01') ? 1 : 2] },
+  /* 단원을 배우는 학기. 1·2학기 가운데 고르는 과목은 학생이 정한 학기를 쓰고, 정하지 않았으면 예상 학기를 쓴다 */
+  semOf(u) { const s = Bank.SB[u.sub]; return u.sem || (cfg().tm || {})[s.id] || s.ex },
+  /* 과정에 속한 과목. 수능 과정은 수강 여부와 관계없이 출제범위 과목을 모두 둔다 */
+  sub(s, c = Course.id) { return c === 'csat' ? s.csat : 'g' + s.g === c && s.on },
+  /* 문제가 갈 수 있는 과정. 직접 추가한 문제와 새로 만든 유사문제는 과목으로 정한다 */
+  of(q) { if (q.co) return q.co; const s = Bank.SB[Bank.sub(q)]; return s ? ['g' + s.g].concat(s.csat && (q.gen || (q.tr || []).includes('C')) ? ['csat'] : []) : [] },
+  may(q, c = Course.id) { const s = q && Bank.SB[Bank.sub(q)]; return !!s && Course.of(q).includes(c) && Course.sub(s, c) },
+  /* 등록한 시험범위가 있으면 예상 범위 대신 그 단원을 쓴다 */
+  half(u, h) { const x = Scope.all().filter(x => x.sub === u.sub && (h === 'm' ? /중간/ : /기말/).test(x.name)); return x.length ? x.some(y => Scope.units(y).includes(u.id)) : u.hf === '-' || u.hf === h },
+  unit(u, c = Course.id, f = Course.f(c)) {
+    const s = Bank.SB[u.sub]; if (!Course.sub(s, c)) return false; if (c !== 'csat' && !Course.sems(c).includes(Course.semOf(u))) return false;
+    if (f.subs.length && !f.subs.includes(u.sub)) return false; const us = f.units.filter(x => x.startsWith(u.sub + '-')); if (us.length && !us.includes(u.id)) return false;
+    if (c !== 'csat' && f.half.length === 1 && !Course.half(u, f.half[0])) return false; const ex = c === 'csat' ? [] : Scope.all().filter(x => f.ex.includes(x.id)); return !ex.length || ex.some(x => Scope.units(x).includes(u.id))
+  },
+  by: q => q.src === 'self' || q.gen ? 'self' : 'ref',
+  /* 지금 범위에서 낼 수 있는 문제인가. 만든 유사문제도 똑같이 거른다 */
+  has(q, f = Course.f()) { return Course.may(q) && Bank.US.has(q.u) && (!f.d.length || f.d.includes(q.d)) && (!f.k.length || f.k.includes(q.k)) && (!f.by.length || f.by.includes(Course.by(q))) && (!(f.ex.length && q.mat) || Scope.all().some(x => f.ex.includes(x.id) && Scope.has(x, q))) },
+  any: (c = Course.id) => { const f = Course.f(c); return ['half', 'ex', 'subs', 'units', 'd', 'k', 'by'].some(k => f[k].length) },
+  /* 화면에 쓰는 범위 이름 */
+  label(c = Course.id) {
+    const f = Course.f(c), l = c === 'csat' ? [] : [Course.sems(c).slice().sort().map(x => x + '학기').join('·')]; if (f.half.length === 1) l.push(HALF[f.half[0]]); const ex = Scope.all().filter(x => f.ex.includes(x.id)); if (ex.length) l.push(ex.length > 1 ? `등록한 시험 ${ex.length}개` : ex[0].name);
+    l.push(f.subs.length ? f.subs.length > 2 ? `${Bank.SB[f.subs[0]].name} 외 ${f.subs.length - 1}과목` : f.subs.map(s => Bank.SB[s].name).join('·') : '전체 과목'); if (f.units.length) l.push(`단원 ${f.units.length}개`); if (f.d.length) l.push(f.d.slice().sort().map(d => DIFF[d]).join('·')); if (f.k.length) l.push(f.k.map(k => KIND[k]).join('·')); if (f.by.length === 1) l.push(BY[f.by[0]]); return l.join(' · ')
+  }
+};
+/* 문제가 모자랄 때의 안내. 다른 학년이나 범위 밖 문제로 채우지 않는다 */
+const lack = (want, have) => want && have < want ? `요청한 ${want}문제 가운데 이 범위에는 ${have}문제가 있어요(${want - have}문제 부족). 다른 학년이나 범위 밖 문제는 섞지 않았어요.` : '';
+
 const Bank = {
-  base: [], q: new Map(), list: [], subs: [], units: [], U: {}, SB: {}, th: {}, pas: {}, figs: {}, fm: [], memo: [], words: [], meta: {},
+  base: [], q: new Map(), list: [], S: new Set(), US: new Set(), subs: [], units: [], U: {}, SB: {}, th: {}, pas: {}, figs: {}, fm: [], memo: [], words: [], meta: {},
   async load() {
     const get = async n => { const r = await fetch('data/' + n + '.json'); if (!r.ok) throw Error(n + ' ' + r.status); return r.json() };
     const [meta, qs, th, pas, figs, fm, memo, words, info, sets, stds] = await Promise.all(['meta', 'questions', 'theory', 'passages', 'figs', 'formulas', 'memo', 'words', 'sources', 'sets', 'stds'].map(get));
@@ -19,10 +61,18 @@ const Bank = {
   custom() {
     Bank.q.clear(); for (const q of Bank.base) Bank.q.set(q.id, q);
     for (const k of S.keys('cq:')) { const q = S.get(k); if (q && Bank.U[q.u]) Bank.q.set(q.id, q) }
-    /* 고른 과목만 화면과 추천에 쓴다. 끈 과목의 기록은 지우지 않는다 */
-    const on = cfg().subs || {}; for (const s of Bank.subsAll || []) s.on = s.id in on ? !!on[s.id] : !!s.q; Bank.subs = (Bank.subsAll || []).filter(s => s.on); Bank.units = (Bank.unitsAll || []).filter(u => Bank.SB[u.sub].on);
-    Bank.list = [...Bank.q.values()].filter(q => Bank.SB[Bank.sub(q)].on); Bank.words = (Bank.words0 || []).concat(S.keys('cw:').map(k => S.get(k)))
+    /* 끈 과목은 화면과 추천에서 빠진다. 기록은 지우지 않는다 */
+    const c = Course.id, on = cfg().subs || {}, own_ = new Set(S.keys('cq:').map(k => S.get(k)).filter(Boolean).map(q => String(q.u).split('-')[0]));
+    for (const s of Bank.subsAll || []) { s.on = s.id in on ? !!on[s.id] : true; s.has = !!s.q || own_.has(s.id) }
+    Bank.US = new Set((Bank.unitsAll || []).filter(u => Course.unit(u, c)).map(u => u.id)); Bank.units = (Bank.unitsAll || []).filter(u => Bank.SB[u.sub].has && Bank.US.has(u.id)); const f = Course.f(c), us = new Set(Bank.units.map(u => u.sub)); Bank.subs = (Bank.subsAll || []).filter(s => us.has(s.id));
+    Bank.plan = (Bank.subsAll || []).filter(s => Course.sub(s, c) && !s.has);
+    Bank.list = [...Bank.q.values()].filter(q => Course.has(q, f)); Bank.S = new Set(Bank.list.map(q => q.id));
+    Bank.words = Bank.subs.some(s => s.area === 'eng') ? (Bank.words0 || []).concat(S.keys('cw:').map(k => S.get(k))) : []
   },
+  /* 마지막 문: 문제풀이와 시험을 시작하는 모든 길이 여기를 지난다 */
+  ok: q => !!q && (q.gen ? Course.has(q) : Bank.S.has(q.id)),
+  /* 과정별 전체 문제(세부 범위와 관계없이). 진도 비교에 쓴다 */
+  all: c => [...Bank.q.values()].filter(q => Course.may(q, c)),
   sub: q => q.u.split('-')[0], units_(s) { return Bank.unitsAll.filter(u => u.sub === s) },
   /* 조건에 맞는 문제 고르기. f: {sub, area, u, units, tr, d, t, k, ex, bs(만든 근거)} */
   pool(f = {}) {
@@ -37,10 +87,13 @@ const Bank = {
 
 /* 시험범위. 관리자가 정한 단원·자료만 출제한다 */
 const Scope = {
-  all: () => S.keys('ex:').map(k => S.get(k)).sort((a, b) => (a.date || '9').localeCompare(b.date || '9')),
+  /* all: 지금 과정의 시험만, raw: 등록한 시험 모두 */
+  all: () => Course.id === 'csat' ? [] : Scope.raw().filter(x => Bank.SB[x.sub] && 'g' + Bank.SB[x.sub].g === Course.id),
+  raw: () => S.keys('ex:').map(k => S.get(k)).sort((a, b) => (a.date || '9').localeCompare(b.date || '9')),
   units(x) { const a = Bank.U[x.from], b = Bank.U[x.to]; return a && b ? Bank.unitsAll.filter(u => u.sub === x.sub && u.i >= a.i && u.i <= b.i).map(u => u.id) : [] },
   has(x, q) { if (Bank.sub(q) !== x.sub || !Scope.units(x).includes(q.u)) return false; if (q.mat) return (x.mats || []).includes(q.mat); return !x.only },
-  next: () => Scope.all().filter(x => D.ok(x.date) && x.date >= D.today())
+  next: () => Scope.all().filter(x => D.ok(x.date) && x.date >= D.today()),
+  near: () => Scope.next().filter(x => D.diff(D.today(), x.date) < 35)
 };
 
 /* 문제별 기록 {n:푼횟수, c:맞은횟수, w:틀린횟수, s:복습단계(-1 없음), due:복습일, h:최근결과, t:마지막날, cd:맞힌날수, cl:마지막맞힌날, md:숙달일, f:즐겨찾기, why:원인, memo} */
@@ -60,9 +113,10 @@ const Rec = {
     Day.add({ n: 1, c: ok ? 1 : 0, s: sec || 0, sub: Bank.sub(q) })
   },
   patch(id, o) { S.set('q:' + id, Object.assign({}, Rec.of(id), o)) },
-  due: () => S.keys('q:').filter(k => { const r = S.get(k); const q = Bank.q.get(k.slice(2)); return r.s >= 0 && r.due <= D.today() && q && Bank.SB[Bank.sub(q)].on }).map(k => k.slice(2)),
-  wrong: () => S.keys('q:').filter(k => S.get(k).w > 0 && Bank.q.has(k.slice(2))).map(k => k.slice(2)),
-  fav: () => S.keys('q:').filter(k => S.get(k).f && Bank.q.has(k.slice(2))).map(k => k.slice(2))
+  /* 복습·오답·즐겨찾기도 지금 범위의 문제만 낸다. 나머지는 지우지 않고 out 으로 어디에 있는지 알려 준다 */
+  ids: f => S.keys('q:').filter(k => Bank.q.has(k.slice(2)) && f(S.get(k))).map(k => k.slice(2)), isDue: r => r.s >= 0 && r.due <= D.today(), isWrong: r => r.w > 0, isFav: r => !!r.f,
+  due: () => Rec.ids(Rec.isDue).filter(i => Bank.S.has(i)), wrong: () => Rec.ids(Rec.isWrong).filter(i => Bank.S.has(i)), fav: () => Rec.ids(Rec.isFav).filter(i => Bank.S.has(i)),
+  out(f) { const l = Rec.ids(f).filter(i => !Bank.S.has(i)).map(i => Bank.q.get(i)), o = {}; let same = 0; for (const q of l) if (Course.may(q)) same++; else { const c = Object.keys(COURSE).find(c => Course.may(q, c)); if (c) o[c] = (o[c] || 0) + 1 } return { same, o } }
 };
 /* 하루 기록은 기기마다 따로 적어 여러 기기의 기록이 서로 덮어쓰지 않게 한다 */
 const Day = {
@@ -74,7 +128,7 @@ const Day = {
 const Learn = {
   read: u => (S.get('l:' + u) || {}).r || [], total: u => (Bank.th[u] || []).length,
   mark(u, i) { const v = S.get('l:' + u) || {}, r = v.r || []; if (!r.includes(i) || v.i !== i) S.set('l:' + u, { r: r.includes(i) ? r : r.concat(i), i, d: D.today() }) },
-  next() { const ex = Scope.next()[0], us = ex && D.diff(D.today(), ex.date) < 35 ? Scope.units(ex) : [], order = us.concat(rotate(Bank.units.filter(u => ['math', 'sci'].includes(Bank.SB[u.sub].area))), Bank.units.map(u => u.id)); return order.find(u => Learn.read(u).length < Learn.total(u)) }
+  next() { const ok = new Set(Bank.units.map(u => u.id)), us = Scope.near().flatMap(x => Scope.units(x)).filter(u => ok.has(u)), order = us.concat(rotate(Bank.units.filter(u => ['math', 'sci'].includes(Bank.SB[u.sub].area))), Bank.units.map(u => u.id)); return order.find(u => Learn.read(u).length < Learn.total(u)) }
 };
 function rotate(us) { const by = {}; us.forEach(u => (by[u.sub] = by[u.sub] || []).push(u.id)); const ks = Object.keys(by), o = []; for (let i = 0; i < 12; i++) ks.forEach(k => by[k][i] && o.push(by[k][i])); return o }
 
@@ -83,7 +137,9 @@ const Stat = {
   of(qs) { let t = 0, n = 0, c = 0, m = 0; for (const q of qs) { const r = Rec.of(q.id); if (r.n) { t++; n += r.n; c += r.c || 0 } if (Rec.level(q.id) === 3) m++ } return { all: qs.length, tried: t, n, c, master: m } },
   read(us) { let a = 0, b = 0; for (const u of us) { a += Learn.read(u).length; b += Learn.total(u) } return [a, b] },
   weak(min = 3) { return Bank.units.map(u => ({ u, s: Stat.of(Bank.pool({ u: u.id })) })).filter(x => x.s.n >= min).map(x => ({ ...x, r: x.s.c / x.s.n })).sort((a, b) => a.r - b.r) },
-  summary() { const o = Stat.of(Bank.list), days = []; for (let i = 13; i >= 0; i--) { const d = D.add(D.today(), -i), x = Day.get(d); days.push([d, x.n, x.c, Math.round(x.s)]) } return { all: o, days, weak: Stat.weak().slice(0, 5).map(x => [x.u.sub, x.u.name, Math.round(x.r * 100)]), subs: Bank.subs.map(s => { const x = Stat.of(Bank.pool({ sub: s.id })); return [s.name, x.tried, x.all, x.n, x.c, x.master] }), exams: S.keys('e:').slice(-8).map(k => { const e = S.get(k); return [e.day, e.title, e.c, e.n] }) } }
+  /* 과정마다 따로 센 진도. 한 문제가 두 과정에 쓰이면 풀이 기록을 함께 쓴다 */
+  course(c) { const l = Bank.all(c), o = Stat.of(l), by = {}; for (const q of l) (by[q.u] = by[q.u] || []).push(q); const weak = Object.keys(by).map(u => ({ u: Bank.U[u], s: Stat.of(by[u]) })).filter(x => x.s.n >= 3 && x.s.c / x.s.n < .8).sort((a, b) => a.s.c / a.s.n - b.s.c / b.s.n); return { ...o, weak } },
+  summary() { const o = Stat.of([...Bank.q.values()]), days = []; for (let i = 13; i >= 0; i--) { const d = D.add(D.today(), -i), x = Day.get(d); days.push([d, x.n, x.c, Math.round(x.s)]) } const cs = Object.keys(COURSE).map(c => [c, Stat.course(c)]), wk = [...new Map(cs.flatMap(([, x]) => x.weak).map(x => [x.u.id, x])).values()].sort((a, b) => a.s.c / a.s.n - b.s.c / b.s.n); return { all: o, days, course: Course.id, courses: cs.map(([c, x]) => [COURSE[c].s, x.tried, x.all, x.n, x.c, x.master]), weak: wk.slice(0, 5).map(x => [x.u.sub, x.u.name, Math.round(x.s.c / x.s.n * 100)]), subs: Bank.subsAll.filter(s => s.has && s.on).map(s => { const x = Stat.of([...Bank.q.values()].filter(q => Bank.sub(q) === s.id)); return [s.name, x.tried, x.all, x.n, x.c, x.master] }), exams: S.keys('e:').slice(-8).map(k => { const e = S.get(k); return [e.day, e.title, e.c, e.n] }) } }
 };
 
 /* 채점 */

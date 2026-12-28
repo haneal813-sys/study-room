@@ -1,7 +1,8 @@
 'use strict';
 /* 주소(#이름-값)에 맞는 화면을 그리고 누르기·입력을 연결한다 */
-const NAV = [['home', '홈', 'home'], ['all', '전체 메뉴', 'menu'], ['mid', '시험 대비', 'pen'], ['wrong', '오답노트', 'loop'], ['stats', '성적', 'chart']];
-const TAB = { home: 'home', today: 'home', play: 'home', mid: 'mid', fin: 'mid', mock: 'mid', csat: 'mid', dday: 'mid', perf: 'mid', sit: 'mid', result: 'mid', wrong: 'wrong', fav: 'wrong', stats: 'stats' };
+const NAV = [['home', '홈', 'home'], ['all', '전체 메뉴', 'menu'], ['exam', '시험 대비', 'pen'], ['wrong', '오답노트', 'loop'], ['stats', '성적', 'chart']];
+V.exam = () => V[Course.id === 'csat' ? 'csat' : 'mid']();
+const TAB = { exam: 'exam', home: 'home', today: 'home', play: 'home', mid: 'exam', fin: 'exam', mock: 'exam', csat: 'exam', full: 'exam', range: 'home', dday: 'exam', perf: 'exam', sit: 'exam', result: 'exam', wrong: 'wrong', fav: 'wrong', stats: 'stats' };
 App.hash = () => { try { return decodeURIComponent(location.hash.slice(1)) || 'home' } catch (e) { return 'home' } };
 App.parse = () => { const h = App.hash(), i = h.indexOf('-'), n = i < 0 ? h : h.slice(0, i); return own(V, n) ? [n, i < 0 ? undefined : h.slice(i + 1)] : ['home'] };
 App.render = stay => {
@@ -32,6 +33,7 @@ const CH = {
   theme: v => { setCfg({ theme: v }); applyUI() }, font: v => { setCfg({ font: +v }); applyUI() }, goal: v => setCfg({ goal: Math.max(1, Math.min(200, +v || 10)) }),
   iv: (v, e) => { const l = v.split(/[,\s]+/).map(Number).filter(x => x >= 1 && x <= 365).map(Math.round); if (!l.length || l.some((x, i) => i && x <= l[i - 1])) { toast('작은 수부터 차례로 적어 주세요. 예: 1, 3, 7, 14, 30'); e.value = cfg().iv.join(', '); return } setCfg({ iv: l.slice(0, 10) }); toast('복습 간격을 바꿨습니다') },
   crs: (v, e) => { setCfg({ subs: Object.assign({}, cfg().subs, { [e.dataset.id]: e.checked ? 1 : 0 }) }); Bank.custom(); toast(`${Bank.SB[e.dataset.id].name} ${e.checked ? '켰습니다' : '껐습니다'}`) },
+  tm: (v, e) => { const t = Object.assign({}, cfg().tm); if (v) t[e.dataset.id] = +v; else delete t[e.dataset.id]; setCfg({ tm: t }); Bank.custom(); toast(`${Bank.SB[e.dataset.id].name}: ${v ? v + '학기에 듣는 과목으로 정했습니다' : '예상 학기로 되돌렸습니다'}`); App.render(true) },
   share: (v, e) => { setCfg({ share: e.checked }); Sync.share(); toast(e.checked ? '공유를 시작합니다' : '공유를 멈추고 지웠습니다') },
   xsub: v => { const us = Bank.units_(v); for (const i of ['xa', 'xb']) $('#' + i).innerHTML = opt(us.map(u => [u.id, u.big + ' › ' + u.name]), i === 'xa' ? us[0].id : us[us.length - 1].id) },
   qk: v => { $('#qmc').hidden = v !== 'mc'; $('#qsa').hidden = v === 'mc' },

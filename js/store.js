@@ -63,5 +63,5 @@ const S = {
   dump() { return [...S.m].filter(([, e]) => e.v != null).map(([k, e]) => ({ k, v: e.v, t: e.t })) }
 };
 
-const cfg = () => Object.assign({ theme: 'auto', font: 1, iv: [1, 3, 7, 14, 30], goal: 10, share: false, school: '', subs: {} }, S.get('set', {}));
+const cfg = () => Object.assign({ theme: 'auto', font: 1, iv: [1, 3, 7, 14, 30], goal: 10, share: false, school: '', subs: {}, co: 'g2', fl: {}, tm: {} }, S.get('set', {}));
 const setCfg = o => S.set('set', Object.assign({}, S.get('set', {}), o));
