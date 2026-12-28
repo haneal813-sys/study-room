@@ -20,7 +20,7 @@ const Bank = {
     Bank.q.clear(); for (const q of Bank.base) Bank.q.set(q.id, q);
     for (const k of S.keys('cq:')) { const q = S.get(k); if (q && Bank.U[q.u]) Bank.q.set(q.id, q) }
     /* 고른 과목만 화면과 추천에 쓴다. 끈 과목의 기록은 지우지 않는다 */
-    const on = cfg().subs || {}; for (const s of Bank.subsAll || []) s.on = s.id in on ? !!on[s.id] : s.kind === 'base'; Bank.subs = (Bank.subsAll || []).filter(s => s.on); Bank.units = (Bank.unitsAll || []).filter(u => Bank.SB[u.sub].on);
+    const on = cfg().subs || {}; for (const s of Bank.subsAll || []) s.on = s.id in on ? !!on[s.id] : !!s.q; Bank.subs = (Bank.subsAll || []).filter(s => s.on); Bank.units = (Bank.unitsAll || []).filter(u => Bank.SB[u.sub].on);
     Bank.list = [...Bank.q.values()].filter(q => Bank.SB[Bank.sub(q)].on); Bank.words = (Bank.words0 || []).concat(S.keys('cw:').map(k => S.get(k)))
   },
   sub: q => q.u.split('-')[0], units_(s) { return Bank.unitsAll.filter(u => u.sub === s) },

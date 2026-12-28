@@ -102,6 +102,8 @@ dialog{border:0;border-radius:18px;background:var(--bg);color:var(--ink);padding
 .chk{margin:1rem 0}.chk dt{color:var(--sub);font-size:.85rem;margin-top:.9rem}.chk dd{margin:0;border-bottom:1px solid var(--line);padding:0 0 .7rem}.chk dd b{font-weight:600}.chk small{display:block;color:var(--sub);font-size:.88rem}
 .chkl{list-style:none;margin:1rem 0;padding:0}.chkl li{display:flex;gap:8px;padding:8px 0;align-items:flex-start}.chkl svg{flex:none;width:20px;height:20px;margin-top:3px}.chkl .good svg{color:var(--ok)}.chkl .bad svg{color:var(--red)}
 fieldset .sub{margin:.2rem 0 .5rem}.cb small{color:var(--sub);margin-left:6px}
+
+.famu{list-style:none;padding:0;margin:.4rem 0 1rem}.famu>li{border-bottom:1px solid var(--line);padding:.5rem 0}.fam{margin:.35rem 0}.fam [aria-current]{background:var(--soft);border-color:currentColor}.famn{border-top:1px solid var(--line);margin-top:.8rem}
 /* 학생용 웹사이트의 안내 띠 */
 .tip{background:var(--soft);border-bottom:1px solid var(--line);padding:calc(11px + env(safe-area-inset-top,0px)) 16px 10px;font-size:.94rem;line-height:1.5}.tip.out{background:var(--warnbg)}.tip p{margin:0;max-width:844px}.tip>div{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:2px}.tip button,.tip a{min-height:44px;display:inline-flex;align-items:center;border:0;background:none;color:inherit;font:inherit;font-weight:700;padding:0;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.pad .tip{margin:0 -18px 12px}
 .tip+.hero{padding-top:22px}.ins{border-top:1px solid var(--line);margin-top:20px}.ins .steps li{margin-bottom:8px}
