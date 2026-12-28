@@ -8,7 +8,7 @@ App.parse = () => { const h = App.hash(), i = h.indexOf('-'), n = i < 0 ? h : h.
 App.render = stay => {
   const r = App.r = App.parse(), m = $('#main'), y = scrollY; let h;
   try { h = V[r[0]](r[1]) } catch (e) { console.error(e); h = head('화면을 열지 못했습니다', '기록은 그대로 있습니다. 홈에서 다시 열어 주세요.', ['home', '홈']) }
-  if (h === null) return; m.innerHTML = HOST.top(r[0]) + (S.trial ? '<p class="trial" role="status"><b>체험 모드</b> 문제를 풀어도 기록이 남지 않습니다. <button data-act="tryoff">끝내기</button></p>' : '') + h; m.className = 'v-' + r[0]; const wide = r[0] === 'home';
+  if (h === null) return; if (Listen.now) Listen.stop(); m.innerHTML = HOST.top(r[0]) + (S.trial ? '<p class="trial" role="status"><b>체험 모드</b> 문제를 풀어도 기록이 남지 않습니다. <button data-act="tryoff">끝내기</button></p>' : '') + h; m.className = 'v-' + r[0]; const wide = r[0] === 'home';
   document.body.classList.toggle('sitting', r[0] === 'sit'); document.body.classList.toggle('playing', r[0] === 'play'); m.classList.toggle('pad', !wide);
   $$('#nav a').forEach(a => a.dataset.t === (TAB[r[0]] || 'all') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   const t = $('h1', m); App.title = t && r[0] !== 'home' ? t.textContent : ''; if (!HOST.acct()) document.title = (App.title ? App.title + ' · ' : '') + HOST.name;
