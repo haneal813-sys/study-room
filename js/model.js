@@ -3,6 +3,8 @@
 const AREA = { kor: '국어', eng: '영어', math: '수학', sci: '과학', soc: '사회·역사' };
 const TRACK = { S: '우리 학교 내신' };
 const DIFF = ['', '기초', '기본', '응용', '고난도'];
+/* 수능 학습 단계. 수능 범위(co 의 csat)와 수능형 여부(tr 의 C)는 다른 값이다 */
+const STAGE = ['', '기초 개념', '기본', '응용', '실전', '고난도'], STAGE_D = ['', '용어와 공식을 바로 쓰는 문제', '개념 하나를 상황에 맞게 쓰는 문제', '개념을 둘 넘게 엮어 푸는 문제', '실제 시험 문항을 분석해 만든 수능형 문제', '실제 시험의 변별 문항과 견주어 정한 문제'];
 const VERI = { calc: '프로그램 검산', read: '내용 검토(1차)', teacher: '교사 확인', wait: '검증 전' };
 const CAUSE = ['개념을 몰랐음', '문제를 잘못 읽음', '계산 실수', '공식·암기 부족', '시간 부족', '찍어서 틀림'];
 
@@ -17,7 +19,7 @@ const KIND = { mc: '객관식', sa: '단답형', es: '서술형' }, BY = { ref: 
 const Course = {
   get id() { const c = cfg().co; return own(COURSE, c) ? c : 'g2' },
   /* 세부 범위. 빈 목록은 '전체'라는 뜻이다. 과정마다 따로 기억한다 */
-  f(c = Course.id) { return Object.assign({ sem: [], half: [], ex: [], subs: [], units: [], d: [], k: [], by: [] }, (cfg().fl || {})[c]) },
+  f(c = Course.id) { return Object.assign({ sem: [], half: [], ex: [], subs: [], units: [], d: [], k: [], by: [], sg: [], cf: [] }, (cfg().fl || {})[c], c === 'csat' ? { d: [] } : { sg: [], cf: [] }) },
   set(o, c = Course.id) { setCfg({ fl: Object.assign({}, cfg().fl, { [c]: Object.assign(Course.f(c), o) }) }); Bank.custom() },
   go(c, f) { setCfg(Object.assign({ co: own(COURSE, c) ? c : 'g2' }, f ? { fl: Object.assign({}, cfg().fl, { [c]: f }) } : {})); Bank.custom() },
   /* 학기를 고르지 않았으면 날짜로 정한다. 고2는 2027년 7월까지, 고3은 2028년 7월까지 1학기 */
@@ -27,7 +29,9 @@ const Course = {
   /* 과정에 속한 과목. 수능 과정은 수강 여부와 관계없이 출제범위 과목을 모두 둔다 */
   sub(s, c = Course.id) { return c === 'csat' ? s.csat : 'g' + s.g === c && s.on },
   /* 문제가 갈 수 있는 과정. 직접 추가한 문제와 새로 만든 유사문제는 과목으로 정한다 */
-  of(q) { if (q.co) return q.co; const s = Bank.SB[Bank.sub(q)]; return s ? ['g' + s.g].concat(s.csat && (q.gen || (q.tr || []).includes('C')) ? ['csat'] : []) : [] },
+  of(q) { if (q.co) return q.co; const s = Bank.SB[Bank.sub(q)]; return s ? ['g' + s.g].concat(s.csat ? ['csat'] : []) : [] },
+  /* 수능 학습 단계. 만든 유사문제와 직접 넣은 문제는 난이도로 정한다 */
+  stage: q => q.sg || [0, 1, 2, 3, 5][q.d], isC: q => (q.tr || []).includes('C'),
   may(q, c = Course.id) { const s = q && Bank.SB[Bank.sub(q)]; return !!s && Course.of(q).includes(c) && Course.sub(s, c) },
   /* 등록한 시험범위가 있으면 예상 범위 대신 그 단원을 쓴다 */
   half(u, h) { const x = Scope.all().filter(x => x.sub === u.sub && (h === 'm' ? /중간/ : /기말/).test(x.name)); return x.length ? x.some(y => Scope.units(y).includes(u.id)) : u.hf === '-' || u.hf === h },
@@ -38,12 +42,12 @@ const Course = {
   },
   by: q => q.src === 'self' || q.gen ? 'self' : 'ref',
   /* 지금 범위에서 낼 수 있는 문제인가. 만든 유사문제도 똑같이 거른다 */
-  has(q, f = Course.f()) { return Course.may(q) && Bank.US.has(q.u) && (!f.d.length || f.d.includes(q.d)) && (!f.k.length || f.k.includes(q.k)) && (!f.by.length || f.by.includes(Course.by(q))) && (!(f.ex.length && q.mat) || Scope.all().some(x => f.ex.includes(x.id) && Scope.has(x, q))) },
-  any: (c = Course.id) => { const f = Course.f(c); return ['half', 'ex', 'subs', 'units', 'd', 'k', 'by'].some(k => f[k].length) },
+  has(q, f = Course.f()) { return Course.may(q) && Bank.US.has(q.u) && (!f.d.length || f.d.includes(q.d)) && (!f.sg.length || f.sg.includes(Course.stage(q))) && (f.cf.length !== 1 || Course.isC(q) === (f.cf[0] === 'y')) && (!f.k.length || f.k.includes(q.k)) && (!f.by.length || f.by.includes(Course.by(q))) && (!(f.ex.length && q.mat) || Scope.all().some(x => f.ex.includes(x.id) && Scope.has(x, q))) },
+  any: (c = Course.id) => { const f = Course.f(c); return ['half', 'ex', 'subs', 'units', 'd', 'k', 'by', 'sg', 'cf'].some(k => f[k].length) },
   /* 화면에 쓰는 범위 이름 */
   label(c = Course.id) {
     const f = Course.f(c), l = c === 'csat' ? [] : [Course.sems(c).slice().sort().map(x => x + '학기').join('·')]; if (f.half.length === 1) l.push(HALF[f.half[0]]); const ex = Scope.all().filter(x => f.ex.includes(x.id)); if (ex.length) l.push(ex.length > 1 ? `등록한 시험 ${ex.length}개` : ex[0].name);
-    l.push(f.subs.length ? f.subs.length > 2 ? `${Bank.SB[f.subs[0]].name} 외 ${f.subs.length - 1}과목` : f.subs.map(s => Bank.SB[s].name).join('·') : '전체 과목'); if (f.units.length) l.push(`단원 ${f.units.length}개`); if (f.d.length) l.push(f.d.slice().sort().map(d => DIFF[d]).join('·')); if (f.k.length) l.push(f.k.map(k => KIND[k]).join('·')); if (f.by.length === 1) l.push(BY[f.by[0]]); return l.join(' · ')
+    l.push(f.subs.length ? f.subs.length > 2 ? `${Bank.SB[f.subs[0]].name} 외 ${f.subs.length - 1}과목` : f.subs.map(s => Bank.SB[s].name).join('·') : '전체 과목'); if (f.units.length) l.push(`단원 ${f.units.length}개`); if (f.d.length) l.push(f.d.slice().sort().map(d => DIFF[d]).join('·')); if (f.sg.length) l.push(f.sg.slice().sort().map(x => STAGE[x]).join('·') + ' 단계'); if (f.cf.length === 1) l.push(f.cf[0] === 'y' ? '수능형만' : '수능형 아닌 것만'); if (f.k.length) l.push(f.k.map(k => KIND[k]).join('·')); if (f.by.length === 1) l.push(BY[f.by[0]]); return l.join(' · ')
   }
 };
 /* 문제가 모자랄 때의 안내. 다른 학년이나 범위 밖 문제로 채우지 않는다 */
@@ -53,8 +57,8 @@ const Bank = {
   base: [], q: new Map(), list: [], S: new Set(), US: new Set(), subs: [], units: [], U: {}, SB: {}, th: {}, pas: {}, figs: {}, fm: [], memo: [], words: [], meta: {},
   async load() {
     const get = async n => { const r = await fetch('data/' + n + '.json'); if (!r.ok) throw Error(n + ' ' + r.status); return r.json() };
-    const [meta, qs, th, pas, figs, fm, memo, words, info, sets, stds] = await Promise.all(['meta', 'questions', 'theory', 'passages', 'figs', 'formulas', 'memo', 'words', 'sources', 'sets', 'stds'].map(get));
-    Object.assign(Bank, { meta, base: qs, th, pas, figs, fm, memo, words0: words, subsAll: meta.subs, unitsAll: meta.units, info, sets, stds });
+    const [meta, qs, th, pas, figs, fm, memo, words, info, sets, stds, cov] = await Promise.all(['meta', 'questions', 'theory', 'passages', 'figs', 'formulas', 'memo', 'words', 'sources', 'sets', 'stds', 'coverage'].map(get));
+    Object.assign(Bank, { meta, base: qs, th, pas, figs, fm, memo, words0: words, subsAll: meta.subs, unitsAll: meta.units, info, sets, stds, cov });
     meta.subs.forEach(s => Bank.SB[s.id] = s); meta.units.forEach((u, i) => { u.i = i; Bank.U[u.id] = u }); Bank.custom()
   },
   /* 관리자가 추가한 문제·단어를 합친다. 기본 문제는 건드리지 않는다 */
@@ -78,7 +82,7 @@ const Bank = {
   pool(f = {}) {
     let r = Bank.list;
     if (f.ex) r = r.filter(q => Scope.has(f.ex, q)); if (f.sub) r = r.filter(q => Bank.sub(q) === f.sub); if (f.area) r = r.filter(q => Bank.SB[Bank.sub(q)].area === f.area); if (f.u) r = r.filter(q => q.u === f.u); if (f.units) r = r.filter(q => f.units.includes(q.u));
-    if (f.std) r = r.filter(q => q.std === f.std); if (f.bs) r = r.filter(q => q.bs && f.bs.includes(q.bs)); if (f.tr) r = r.filter(q => q.tr.includes(f.tr)); if (f.d) r = r.filter(q => q.d === f.d); if (f.t) r = r.filter(q => q.t === f.t); if (f.auto) r = r.filter(q => q.k !== 'es'); return r
+    if (f.std) r = r.filter(q => q.std === f.std); if (f.bs) r = r.filter(q => q.bs && f.bs.includes(q.bs)); if (f.tr) r = r.filter(q => q.tr.includes(f.tr)); if (f.d) r = r.filter(q => q.d === f.d); if (f.sg) r = r.filter(q => Course.stage(q) === f.sg); if (f.t) r = r.filter(q => q.t === f.t); if (f.auto) r = r.filter(q => q.k !== 'es'); return r
   },
   /* 안 푼 것 > 틀린 것 > 오래된 것 순으로 고른다 */
   pick(pool, n) { const w = q => { const r = Rec.of(q.id); return !r.n ? 0 : r.s >= 0 ? 1 : Rec.level(q.id) < 3 ? 2 : 3 }; return shuffle(pool).map(q => [w(q), q]).sort((a, b) => a[0] - b[0]).slice(0, n).map(x => x[1]).sort((a, b) => Bank.U[a.u].i - Bank.U[b.u].i || a.d - b.d) },
