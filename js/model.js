@@ -67,9 +67,10 @@ const Bank = {
     for (const k of S.keys('cq:')) { const q = S.get(k); if (q && Bank.U[q.u]) Bank.q.set(q.id, q) }
     /* 끈 과목은 화면과 추천에서 빠진다. 기록은 지우지 않는다 */
     const c = Course.id, on = cfg().subs || {}, own_ = new Set(S.keys('cq:').map(k => S.get(k)).filter(Boolean).map(q => String(q.u).split('-')[0]));
-    for (const s of Bank.subsAll || []) { s.on = s.id in on ? !!on[s.id] : true; s.has = !!s.q || own_.has(s.id) }
+    /* 신청했는지 확인하지 못한 과목은 꺼 둔 채로 따로 보여 주고, 학생이 켜야 추천과 시험에 들어간다. 수능 범위 과목은 수능 과정에서 언제나 나온다 */
+    for (const s of Bank.subsAll || []) { s.un = /수강 미확정/.test(s.st) && !(s.id in on); s.on = s.id in on ? !!on[s.id] : !s.un; s.has = !!s.q || own_.has(s.id) }
     Bank.US = new Set((Bank.unitsAll || []).filter(u => Course.unit(u, c)).map(u => u.id)); Bank.units = (Bank.unitsAll || []).filter(u => Bank.SB[u.sub].has && Bank.US.has(u.id)); const f = Course.f(c), us = new Set(Bank.units.map(u => u.sub)); Bank.subs = (Bank.subsAll || []).filter(s => us.has(s.id));
-    Bank.plan = (Bank.subsAll || []).filter(s => Course.sub(s, c) && !s.has);
+    Bank.plan = (Bank.subsAll || []).filter(s => (Course.sub(s, c) || s.un && 'g' + s.g === c) && !s.has); Bank.wait = c === 'csat' ? [] : (Bank.subsAll || []).filter(s => s.has && s.un && 'g' + s.g === c && Course.sems(c).includes(s.ex));
     Bank.list = [...Bank.q.values()].filter(q => Course.has(q, f)); Bank.S = new Set(Bank.list.map(q => q.id));
     Bank.words = Bank.subs.some(s => s.area === 'eng') ? (Bank.words0 || []).concat(S.keys('cw:').map(k => S.get(k))) : []
   },
@@ -120,7 +121,7 @@ const Rec = {
   /* 복습·오답·즐겨찾기도 지금 범위의 문제만 낸다. 나머지는 지우지 않고 out 으로 어디에 있는지 알려 준다 */
   ids: f => S.keys('q:').filter(k => Bank.q.has(k.slice(2)) && f(S.get(k))).map(k => k.slice(2)), isDue: r => r.s >= 0 && r.due <= D.today(), isWrong: r => r.w > 0, isFav: r => !!r.f,
   due: () => Rec.ids(Rec.isDue).filter(i => Bank.S.has(i)), wrong: () => Rec.ids(Rec.isWrong).filter(i => Bank.S.has(i)), fav: () => Rec.ids(Rec.isFav).filter(i => Bank.S.has(i)),
-  out(f) { const l = Rec.ids(f).filter(i => !Bank.S.has(i)).map(i => Bank.q.get(i)), o = {}; let same = 0; for (const q of l) if (Course.may(q)) same++; else { const c = Object.keys(COURSE).find(c => Course.may(q, c)); if (c) o[c] = (o[c] || 0) + 1 } return { same, o } }
+  out(f) { const l = Rec.ids(f).filter(i => !Bank.S.has(i)).map(i => Bank.q.get(i)), o = {}; let same = 0, off = 0, held = 0; for (const q of l) if (Course.may(q)) same++; else { const c = Object.keys(COURSE).find(c => Course.may(q, c)); if (c) o[c] = (o[c] || 0) + 1; else if (Course.of(q).length) off++; else held++ } return { same, o, off, held } }
 };
 /* 하루 기록은 기기마다 따로 적어 여러 기기의 기록이 서로 덮어쓰지 않게 한다 */
 const Day = {
